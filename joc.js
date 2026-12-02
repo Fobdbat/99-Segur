@@ -1,4 +1,4 @@
-/* «99% segur» (U.P) — joc musical, versió 2: avís i resposta
+/* «99% segur» (U.P) — joc musical, versió 3: avís i resposta, trets a la caixa (2n i 4t temps), cor fàcil
    La portada pren vida: 99 NO i un cor. Una columna parpelleja dues vegades i al tercer cop toques:
    el noi dispara i el NO cau. Als «potser» el cor batega i, si mantens premut, creix i es menja els NO.
    Sense res que caigui, sense perdre: al final, «Estic X % segur».
@@ -10,7 +10,8 @@ const N = window.NIVELL, C = window.NUCLI, P = C.P;
 /* ---------------- configuració ---------------- */
 const LINKS = { spotify: 'https://open.spotify.com/track/2YFloDbqb36yzSThlV9doi', youtube: 'https://youtu.be/MBcqofbBYkM' };
 C.init({ mp3: '99-segur.mp3', bytes: 7605265, refFirst: N.refFirst, key: 'segur99' });
-const WIN = { perf: 0.07, be: 0.14, hold: 0.18 };        // finestres de temps (s)
+const WIN = { perf: 0.07, be: 0.14 };                     // finestres de temps dels trets (s)
+const HOLD = { early: 0.35, late: 0.45, perf: 0.10, need: 0.6 }; // cor: es pot començar fins a 0,35 s abans i 0,45 s després; cal mantenir el 60 %
 const HEART_MAX = 9;                                       // mida màxima del cor (9 × 9 caselles)
 const BEAT = 60 / N.bpm, T0 = N.t0;
 const beatT = k => T0 + k * BEAT, beatAt = t => (t - T0) / BEAT;
@@ -22,7 +23,7 @@ const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 function mulberry(s) { return function () { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 /* ---------------- partitura ---------------- */
-const CUES = N.senyals.map((c, i) => Object.assign({}, c, { i, ct: c.c.map(beatT), R: c.r[0][0], tR: beatT(c.r[0][0]), tEnd: c.r[0][1] ? beatT(c.r[0][1]) : 0 }));
+const CUES = N.senyals.map((c, i) => Object.assign({}, c, { i, ct: c.c.map(beatT), R: c.r[0][0], tR: c.rt != null ? c.rt : beatT(c.r[0][0]), tEnd: c.r[0][1] ? beatT(c.r[0][1]) : 0 }));
 const RESP = CUES.map(c => ({ c, t: c.tR, hold: c.t === 'cor', tEnd: c.tEnd, res: null }));
 CUES.forEach((c, i) => { c.resp = RESP[i]; c.w0 = c.ct[0] - 2 * BEAT; c.w1 = (c.tEnd || c.tR) + 0.6; });
 const T_END = N.dur - 0.4;
@@ -34,10 +35,10 @@ function resetGame(from) {
   G.grid = new Array(100).fill(null);
   for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) if (!(r === 5 && c === 4)) G.grid[r * 10 + c] = { k: 'no' };
   G.heart = { r: 5, c: 4, n: 1 };
-  for (const r of RESP) { r.res = r.t < from - 0.05 ? 'skip' : null; r.tj = null; r.short = false; }
+  for (const r of RESP) { r.res = r.t < from - 0.05 ? 'skip' : null; r.tj = null; r.short = false; r.done = false; r.acc = 0; }
   for (const c of CUES) { c.col = null; c.row = null; }
   Object.assign(G, { t: from, holdUntil: -9, pressed: false, holding: null, respI: 0, parts: [], texts: [], shots: [], pulses: [], rng: mulberry(99),
-    col: 4, px: 4, armsUp: -9, ended: false, color: 0, stats: { me: 0, heart: 0 }, judge: null, missT: -9, lastCol: -1 });
+    col: 4, px: 4, armsUp: -9, ended: false, ptrs: new Set(), color: 0, stats: { me: 0, heart: 0 }, judge: null, missT: -9, lastCol: -1 });
 }
 const cellAt = (r, c) => G.grid[r * 10 + c];
 const inHeart = (r, c) => { const h = G.heart; return r >= h.r && r < h.r + h.n && c >= h.c && c < h.c + h.n; };
@@ -61,34 +62,37 @@ function assignTarget(cue) {
 }
 
 /* ---------------- judici ---------------- */
+function activeHold(t) { const r = G.holding; return r && t < r.tEnd ? r : null; }
 function press(t) {
   if (G.state !== 'play' || t < G.holdUntil - 0.05) return;
   G.pressed = true;
+  // 1) el cor: finestra ampla; si ja l'estaves mantenint i havies aixecat el dit, el tornes a agafar
+  if (activeHold(t)) return;
+  for (let i = Math.max(0, G.respI - 2); i < RESP.length; i++) {
+    const r = RESP[i]; if (r.t > t + HOLD.early) break;
+    if (!r.hold || r.res) continue;
+    if (t >= r.t - HOLD.early && t <= r.t + HOLD.late) { const d = t - r.t; judge(r, Math.abs(d) <= HOLD.perf ? 'p' : 'b'); G.holding = r; return; }
+  }
+  // 2) els trets
   let best = null;
   for (let i = Math.max(0, G.respI - 2); i < RESP.length; i++) {
     const r = RESP[i]; if (r.t > t + WIN.be) break;
-    if (r.res) continue;
+    if (r.res || r.hold) continue;
     const d = Math.abs(t - r.t); if (d <= WIN.be && (!best || d < Math.abs(t - best.t))) best = r;
   }
   if (!best) { addText(G.px + 0.5, PROW - 1.2, 'ESPERA EL 1, 2…', DIM, 0.7); return; }
   const d = t - best.t, perf = Math.abs(d) <= WIN.perf;
   if (P.dt) addText(G.px + 0.5, PROW - 2.2, (d >= 0 ? '+' : '') + Math.round(d * 1000) + ' ms', DIM, 0.9);
   judge(best, perf ? 'p' : 'b');
-  if (best.hold) G.holding = best;
 }
-function release(t) {
-  G.pressed = false;
-  const r = G.holding; if (!r) return;
-  G.holding = null;
-  if (t < r.tEnd - WIN.hold) { r.short = true; addText(heartC().x, heartC().y + 1.6, 'MANTÉN UNA MICA MÉS', DIM, 1); }
-}
+function release(t) { G.pressed = false; }   // el cor no falla en aixecar el dit: només deixa d'omplir-se
 function judge(r, res) {
   r.res = res; r.tj = G.t;
   const c = r.c;
   G.judge = { s: res === 'p' ? 'PERFECTE' : 'BÉ', col: res === 'p' ? RED2 : INK, t: G.t };
   C.blip(res === 'p' ? 1320 : 880, 0.05, 0.03);
   if (c.t === 'tret') fire(c);
-  else G.pulses.push({ t: G.t, big: true });
+  else { G.pulses.push({ t: G.t, big: true }); r.acc = 0; }
 }
 function fire(c) {
   G.armsUp = G.t;
@@ -117,19 +121,26 @@ function growHeart(label) {
   C.blip(110, 0.25, 0.12, 'sine');
 }
 function update(now) {
-  const st = Math.max(now, G.holdUntil);
+  const st = Math.max(now, G.holdUntil), dt = clamp(st - G.t, 0, 0.1);
   G.t = st;
   if (now < G.holdUntil) return;
   // cada senyal tria la seva columna dos cops abans del primer parpelleig
   for (const c of CUES) { if (c.w0 > st) break; if (c.col === null && st < c.tR) assignTarget(c); }
-  if (G.auto) for (const r of RESP) { if (r.res || r.t > st) continue; if (st - r.t < 0.25) { judge(r, 'p'); if (r.hold) G.holding = r; } }
-  while (G.respI < RESP.length && RESP[G.respI].t < st - WIN.be) {
+  if (G.auto) for (const r of RESP) { if (r.res || r.t > st) continue; if (st - r.t < 0.25) { judge(r, 'p'); if (r.hold) { G.holding = r; G.pressed = true; } } }
+  // si el dit ja era a la pantalla quan arriba el cop del cor, també compta
+  for (let i = G.respI; i < RESP.length; i++) { const r = RESP[i]; if (r.t > st) break; if (r.hold && !r.res && G.pressed && st - r.t < HOLD.late) { judge(r, 'b'); G.holding = r; } }
+  while (G.respI < RESP.length && RESP[G.respI].t < st - (RESP[G.respI].hold ? HOLD.late : WIN.be)) {
     const r = RESP[G.respI++];
     if (!r.res) { r.res = 'm'; G.missT = st; G.lastMiss = r; if (r.c.t === 'tret' && r.c.row >= 0) addText(r.c.col + 0.5, FY0 + r.c.row + 0.5, 'NO!', RED2, 0.8); }
   }
-  if (G.holding && st >= G.holding.tEnd) { const r = G.holding; G.holding = null; if (!r.short) growHeart(r.c.lab); }
-  // un «T'estimo» sense mantenir: el cor no creix
-  for (const r of RESP) if (r.hold && r.res && r.res !== 'm' && r.res !== 'skip' && !r.done && st >= r.tEnd) { r.done = true; if (r.short && G.holding !== r) addText(heartC().x, FY0 + 11.3, 'EL COR DUBTA…', DIM, 1.2); }
+  // el cor s'omple mentre el dit és a la pantalla; al final, creix si s'ha mantingut com a mínim el 60 %
+  const hr = G.holding;
+  if (hr && G.pressed && st > hr.t) hr.acc += Math.min(dt, st - hr.t);
+  if (hr && st >= hr.tEnd) {
+    G.holding = null; hr.done = true; if (G.auto) G.pressed = false;
+    if (hr.acc >= HOLD.need * (hr.tEnd - hr.t)) growHeart(hr.c.lab);
+    else { hr.short = true; addText(heartC().x, FY0 + 11.3, 'EL COR DUBTA… MANTÉN MÉS ESTONA', DIM, 1.4); }
+  }
   if (st >= beatAt(0) && N.pont && beatAt(st) >= N.pont[0]) G.color = clamp((beatAt(st) - N.pont[0]) / (N.pont[1] - N.pont[0]) * 5, G.color, 5);
   if (!G.ended && st >= T_END) { G.ended = true; showEnd(); }
 }
@@ -265,7 +276,7 @@ function drawHeart(t, cue) {
   const X = sx(h.c) + h.n * cs / 2, Y = sy(FY0 + h.r) + h.n * cs / 2;
   let sc = 1, glow = 0;
   // el cor batega a la meitat del tempo (79 BPM)
-  const kb = beatAt(t), ph = kb - 2 * Math.floor(kb / 2); sc += 0.05 * Math.exp(-ph * 6);
+  const kb = beatAt(t) - (beatAt(t) >= N.cinc + 5 ? 1 : 0), ph = kb - 2 * Math.floor(kb / 2); sc += 0.05 * Math.exp(-ph * 6);
   for (const p of G.pulses) { const d = t - p.t; if (d < 0 || d > 0.6) continue; const k = Math.exp(-d / 0.12); sc += (p.strong ? 0.2 : 0.1) * k; if (p.strong) glow = Math.max(glow, k); }
   G.pulses = G.pulses.filter(p => t - p.t < 0.8);
   const hc = cue && cue.t === 'cor' ? cue : null;
@@ -277,21 +288,34 @@ function drawHeart(t, cue) {
   const R0 = h.n * cs * 0.75 + cs * 0.4;
   if (t >= hc.ct[0] - 0.02 && t < hc.tR - 0.1) { font(cs * 0.75); g.fillStyle = INK; g.fillText(t < hc.ct[1] - 0.02 ? '1' : '2', X, Y - R0 - cs * 0.3); }
   if (t >= hc.ct[1] && t < hc.tR) { const u = clamp((t - hc.ct[1]) / (hc.tR - hc.ct[1]), 0, 1); g.strokeStyle = RED2; g.lineWidth = 3; g.globalAlpha = 0.4 + 0.6 * u; g.beginPath(); g.arc(X, Y, lerp(R0 * 2, R0, u), 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
-  if (t >= hc.tR - 0.15 && t <= hc.tEnd + 0.1) {
-    const r = hc.resp, holding = G.holding === r, u = clamp((t - hc.tR) / (hc.tEnd - hc.tR), 0, 1);
-    g.strokeStyle = LINE; g.lineWidth = 5; g.beginPath(); g.arc(X, Y, R0, 0, Math.PI * 2); g.stroke();
-    if (holding || (r.res && r.res !== 'm' && !r.short && t >= hc.tEnd)) { g.strokeStyle = RED2; g.beginPath(); g.arc(X, Y, R0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * u); g.stroke(); }
-    if (!r.res || holding) boxText(holding ? 'MANTÉN…' : 'MANTÉN PREMUT!', X, Y + R0 + cs * 0.6, cs * 0.7, INK, RED);
+  if (t >= hc.tR - HOLD.early && t <= hc.tEnd + 0.1) {
+    const r = hc.resp, holding = G.holding === r, need = HOLD.need * (hc.tEnd - hc.tR), u = clamp(r.acc / need, 0, 1);
+    g.strokeStyle = LINE; g.lineWidth = 6; g.beginPath(); g.arc(X, Y, R0, 0, Math.PI * 2); g.stroke();
+    if (r.res && r.res !== 'm') { g.strokeStyle = RED2; g.beginPath(); g.arc(X, Y, R0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * u); g.stroke(); }
+    if (holding && G.pressed) { const rg = g.createRadialGradient(X, Y, 0, X, Y, R0 * 1.3); rg.addColorStop(0, 'rgba(255,74,58,0.28)'); rg.addColorStop(1, 'rgba(255,74,58,0)'); g.fillStyle = rg; g.fillRect(X - R0 * 1.4, Y - R0 * 1.4, R0 * 2.8, R0 * 2.8); }
+    let s = '';
+    if (!r.res) s = 'ARA: PREM I MANTÉN!';
+    else if (holding) s = u >= 1 ? 'JA HO TENS!' : G.pressed ? 'MANTÉN…' : 'TORNA A PRÉMER!';
+    if (s) boxText(s, X, Y + R0 + cs * 0.6, cs * 0.75, INK, RED);
   }
 }
-function drawHint(t, cue) {
-  const cs = L.cell, y = sy(PROW + 2.25);
-  let s;
+function drawHint(t, cue) {   // indicació fixa a sota, dins d'un requadre ben visible
   if (G.state !== 'play') return;
-  if (beatAt(t) < 26) s = cue && cue.c[0] < 30 ? 'MIRA: 1, 2… I AL 3r COP, TOCA' : 'UNA COLUMNA PARPELLEJARÀ';
-  else if (cue && cue.t === 'cor') s = 'EL COR BATEGA: 1, 2… I MANTÉN PREMUT';
+  const cs = L.cell, y = sy(PROW + 2.3);
+  let s, hot = false;
+  const hc = cue && cue.t === 'cor' ? cue : null;
+  if (hc && G.holding === hc.resp) { s = G.pressed ? 'MANTÉN EL DIT A LA PANTALLA' : 'TORNA A PRÉMER I MANTÉN'; hot = true; }
+  else if (hc) { s = 'EL COR BATEGA: 1, 2… I MANTÉN PREMUT'; hot = true; }
+  else if (beatAt(t) < 26) s = cue && cue.c[0] < 30 ? 'MIRA: 1, 2… I AL 3r COP, TOCA' : 'UNA COLUMNA PARPELLEJARÀ';
   else s = '1, 2… I TOCA AL TERCER COP';
-  font(cs * 0.6); g.fillStyle = DIM; g.fillText(s, sx(5), y);
+  let sz = cs * 0.72; font(sz);
+  const maxW = Math.min(W - 16, sx(COLS) - sx(0) + cs * 1.6), tw = g.measureText(s).width;
+  if (tw + sz * 1.4 > maxW) { sz *= (maxW - sz * 1.4) / tw; font(sz); }
+  const w = Math.min(maxW, g.measureText(s).width + sz * 1.4), h = Math.max(sz, cs * 0.6) * 1.45, x = sx(5) - w / 2;
+  const col = hot ? RED2 : INK;
+  g.fillStyle = hot ? 'rgba(200,35,26,0.22)' : 'rgba(233,227,211,0.10)'; g.fillRect(x, y - h / 2, w, h);
+  g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(x + 1, y - h / 2 + 1, w - 2, h - 2);
+  g.fillStyle = col; g.fillText(s, sx(5), y + 1);
 }
 function drawBar() {
   const cs = L.cell, x = L.fx - cs * 1.35, w = Math.max(8, cs * 0.62), y0 = sy(FY0), y1 = sy(FY0 + 10), h = y1 - y0;
@@ -350,7 +374,8 @@ function startGame() {
 function pauseGame() {
   if (G.state !== 'play') return;
   G.state = 'pause'; G.pausedT = Math.max(C.time(), G.holdUntil); C.stop(0.15); C.keepAwake(false);
-  if (G.holding) { G.holding.short = true; G.holding = null; }
+  if (G.holding) { G.holding.short = true; G.holding.done = true; G.holding = null; }
+  G.pressed = false; G.ptrs.clear();
   $('adjV').textContent = C.ajust + ' ms'; show('pause');
 }
 function resumeGame() {
@@ -396,9 +421,16 @@ function bindUi() {
   };
   $('calPad').addEventListener('pointerdown', e => { e.preventDefault(); if (cal) cal.tap(e.timeStamp); });
   $('btnCalOk').onclick = () => { if (cal) { cal.cancel(); cal = null; } show('title'); };
-  cv.addEventListener('pointerdown', e => { if (G.state !== 'play' || G.auto) return; e.preventDefault(); press(C.timeAt(e.timeStamp)); });
-  const up = e => { if (G.state === 'play' && !G.auto) release(C.timeAt(e.timeStamp)); };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  // pantalla tàctil: es compten els dits que hi ha a sobre; un «pointercancel» del mòbil no deixa anar el cor
+  cv.addEventListener('pointerdown', e => {
+    if (G.state !== 'play' || G.auto) return; e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+    const first = G.ptrs.size === 0; G.ptrs.add(e.pointerId); if (first) press(C.timeAt(e.timeStamp));
+  });
+  const up = e => { if (!G.ptrs.delete(e.pointerId)) return; if (G.ptrs.size === 0 && G.state === 'play' && !G.auto) release(C.timeAt(e.timeStamp)); };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('lostpointercapture', up);
+  cv.addEventListener('contextmenu', e => e.preventDefault());
   const isKey = k => k === ' ' || k === 'Enter' || k === 'ArrowUp';
   addEventListener('keydown', e => {
     const k = e.key;
