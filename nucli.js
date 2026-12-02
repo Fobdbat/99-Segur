@@ -31,7 +31,7 @@ window.NUCLI = (function () {
   // rellotge virtual (proves sense so)
   const V = { on: false, base: 0, perf0: 0, run: false, speed: 1 };
 
-  function init(c) { cfg = Object.assign(cfg, c); ajust = store.get(cfg.key + '.ajust', 0) || 0; if (P.rapid) { V.on = true; V.speed = P.rapid; } }
+  function init(c) { cfg = Object.assign(cfg, c); ajust = store.get(cfg.key + '.ajust', 0) || 0; fxOn = store.get(cfg.key + '.fx', true); if (P.rapid) { V.on = true; V.speed = P.rapid; } }
 
   function ensureCtx() {
     if (A.ctx) return A.ctx;
