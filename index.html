@@ -75,7 +75,7 @@ label.tg input{width:20px;height:20px;accent-color:var(--red)}
 
   <div class="ov" id="title">
     <div id="cover" role="img" aria-label="Portada de 99% segur"></div>
-    <p class="dim">Trenca els NO. Deixa créixer el cor.</p>
+    <p class="dim">1, 2… i toca. Deixa créixer el cor.</p>
     <button id="btnPlay" class="red" disabled>Carregant…</button>
     <div class="row">
       <button id="btnHow" class="sec">Com es juga</button>
@@ -83,7 +83,7 @@ label.tg input{width:20px;height:20px;accent-color:var(--red)}
     </div>
     <div class="row">
       <label class="tg"><input type="checkbox" id="optAuto"> Mode passeig</label>
-      <label class="tg"><input type="checkbox" id="optFx" checked> Efectes</label>
+      <label class="tg"><input type="checkbox" id="optFx"> Sons de tret</label>
       <label class="tg"><input type="checkbox" id="optLyr" checked> Lletra</label>
     </div>
     <p class="foot">U.P · «99% segur» · joc d'<a href="https://www.europemultimediaservice.com" target="_blank" rel="noopener">EMS</a></p>
@@ -92,13 +92,10 @@ label.tg input{width:20px;height:20px;accent-color:var(--red)}
   <div class="ov" id="how" hidden>
     <h1>Com es juga</h1>
     <ul>
-      <li>Toca sota una columna i el noi hi dispara. Dispara <b>al ritme</b>: un tret cada dos temps, com el batec del cor. El tret fora de temps no fa res.</li>
-      <li>Cada NO trencat treu un 1 %. Comences 99 % segur.</li>
-      <li>Un tret <b>perfecte</b> fa el triple de mal i travessa el cor sense fer-li mal. Un tret imperfecte al cor el fa petit i hi torna un NO.</li>
-      <li>Quan el cor té lloc, creix. Als «potser» s'accelera i batega fort.</li>
-      <li>Agafa els records que cauen del cor: el fan créixer i trenquen els NO del voltant.</li>
-      <li>Esquiva el que cau. Si els NO arriben a la línia de baix, tornes a començar el tros.</li>
-      <li>Ordinador: fletxes per moure't sense disparar, espai per disparar, P per fer pausa.</li>
+      <li>Una columna de NO <b>parpelleja dues vegades</b> seguint la cançó: 1, 2…</li>
+      <li>Al <b>tercer cop</b>, toca la pantalla (o l'espai): el noi dispara i el NO cau. Un anell vermell es tanca just quan toca.</li>
+      <li>Quan <b>el cor batega dues vegades</b>, mantén premut fins que l'anell s'ompli: el cor creix i es menja els NO del voltant.</li>
+      <li>No cau res i no es perd mai. Cada NO que trenques treu un 1 %. Comences 99 % segur.</li>
     </ul>
     <button id="btnHowOk">Entesos</button>
   </div>
@@ -116,7 +113,7 @@ label.tg input{width:20px;height:20px;accent-color:var(--red)}
     <h1>Pausa</h1>
     <div class="row"><button id="btnResume" class="red">Continua</button><button id="btnRestart" class="sec">Des del principi</button></div>
     <div class="row">
-      <label class="tg"><input type="checkbox" id="optFx2" checked> Efectes</label>
+      <label class="tg"><input type="checkbox" id="optFx2"> Sons de tret</label>
       <label class="tg"><input type="checkbox" id="optLyr2" checked> Lletra</label>
     </div>
     <div class="row" id="adj">Ajust del ritme: <button id="adjM" class="sec">−10</button><span id="adjV">0 ms</span><button id="adjP" class="sec">+10</button></div>

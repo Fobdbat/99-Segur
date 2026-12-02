@@ -26,18 +26,20 @@ window.NUCLI = (function () {
   };
 
   let cfg = { mp3: '', bytes: 0, refFirst: 0, key: 'joc' };
-  const A = { ctx: null, gain: null, buf: null, src: null, startAt: 0, playing: false, decodeOff: 0 };
+  const A = { ctx: null, gain: null, fx: null, buf: null, src: null, startAt: 0, playing: false, decodeOff: 0 };
+  const live = new Set();       // sons programats (es tallen en aturar la cançó)
   let ajust = 0;              // ms: retard propi de l'aparell (calibratge), positiu = se sent més tard
   // rellotge virtual (proves sense so)
   const V = { on: false, base: 0, perf0: 0, run: false, speed: 1 };
 
-  function init(c) { cfg = Object.assign(cfg, c); ajust = store.get(cfg.key + '.ajust', 0) || 0; fxOn = store.get(cfg.key + '.fx', true); if (P.rapid) { V.on = true; V.speed = P.rapid; } }
+  function init(c) { cfg = Object.assign(cfg, c); ajust = store.get(cfg.key + '.ajust', 0) || 0; fxOn = store.get(cfg.key + '.fx', false); if (P.rapid) { V.on = true; V.speed = P.rapid; } }
 
   function ensureCtx() {
     if (A.ctx) return A.ctx;
     const AC = window.AudioContext || window.webkitAudioContext;
     A.ctx = new AC({ latencyHint: 'interactive' });
     A.gain = A.ctx.createGain(); A.gain.connect(A.ctx.destination);
+    A.fx = A.ctx.createGain(); A.fx.gain.value = fxOn ? 1 : 0; A.fx.connect(A.ctx.destination);
     return A.ctx;
   }
   function unlock() { // cal cridar-ho dins d'un gest de l'usuari (iOS)
@@ -88,6 +90,7 @@ window.NUCLI = (function () {
   }
   function stop(fade) {
     if (V.on) { if (V.run) V.base = rawTime(); V.run = false; A.playing = false; return; }
+    if (A.ctx) { const n = A.ctx.currentTime; for (const x of live) { try { x.stop(n + 0.01); } catch (e) {} } live.clear(); }
     if (!A.src) return;
     const c = A.ctx, now = c.currentTime, f = Math.max(0.01, fade || 0);
     try { A.gain.gain.cancelScheduledValues(now); A.gain.gain.setValueAtTime(A.gain.gain.value, now); A.gain.gain.linearRampToValueAtTime(0, now + f); A.src.stop(now + f + 0.02); } catch (e) {}
@@ -107,7 +110,7 @@ window.NUCLI = (function () {
   const duration = () => A.buf ? A.buf.duration - A.decodeOff : 0;
 
   /* ---------- sons curts (efectes) ---------- */
-  let fxOn = store.get(cfg.key + '.fx', true);
+  let fxOn = store.get(cfg.key + '.fx', false);
   function blip(freq, dur, vol, type) {
     if (!fxOn || V.on || !A.ctx) return;
     const c = A.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
@@ -115,7 +118,34 @@ window.NUCLI = (function () {
     g.gain.setValueAtTime(vol || 0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
   }
-  function setFx(v) { fxOn = !!v; store.set(cfg.key + '.fx', fxOn); }
+  function setFx(v) { fxOn = !!v; store.set(cfg.key + '.fx', fxOn); if (A.fx) A.fx.gain.value = fxOn ? 1 : 0; }
+  // moment (temps del context d'àudio) en què sonarà el segon «ts» de la cançó; null si no sona
+  function at(ts) { if (V.on || !A.ctx || !A.playing) return null; return A.startAt + ts; }
+  function track(node, end) { live.add(node); node.onended = () => live.delete(node); }
+  // to sintètic: {t (temps de context), f, f2, dur, type, vol, att, q (filtre passa-banda), vib}
+  function tone(o) {
+    if (!A.ctx || o.t == null) return;
+    const c = A.ctx, t = Math.max(c.currentTime, o.t), d = o.dur || 0.1, osc = c.createOscillator(), g = c.createGain();
+    osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(o.f, t);
+    if (o.f2) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.f2), t + d);
+    let out = g;
+    if (o.q) { const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = o.qf || o.f * 2; bp.Q.value = o.q; g.connect(bp); out = bp; }
+    if (o.vib) { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = o.vib; lg.gain.value = o.f * 0.04; l.connect(lg); lg.connect(osc.frequency); l.start(t); l.stop(t + d + 0.05); track(l); }
+    const v = o.vol || 0.12, a = o.att || 0.004;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    osc.connect(g); out.connect(A.fx); osc.start(t); osc.stop(t + d + 0.03); track(osc);
+  }
+  let noiseBuf = null;
+  function noise(o) {
+    if (!A.ctx || o.t == null) return;
+    const c = A.ctx, t = Math.max(c.currentTime, o.t), d = o.dur || 0.08;
+    if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate); const x = noiseBuf.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = Math.random() * 2 - 1; }
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = noiseBuf; f.type = o.ft || 'bandpass'; f.frequency.setValueAtTime(o.f || 1000, t); if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + d); f.Q.value = o.q || 1;
+    const v = o.vol || 0.1; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + (o.att || 0.004)); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(f); f.connect(g); g.connect(A.fx); s.start(t); s.stop(t + d + 0.03); track(s);
+  }
+  const now = () => A.ctx ? A.ctx.currentTime : 0;
 
   /* ---------- calibratge: 16 cops a 120 BPM, la persona toca quan els sent ---------- */
   function calibrate(ui) {
@@ -167,7 +197,7 @@ window.NUCLI = (function () {
   }
 
   return {
-    P, store, init, unlock, load, play, stop, time, timeAt, duration, blip, setFx,
+    P, store, init, unlock, load, play, stop, time, timeAt, duration, blip, setFx, at, tone, noise, now,
     get fx() { return fxOn; }, get ajust() { return ajust; }, setAjust,
     get playing() { return A.playing; }, get virtual() { return V.on; }, get decodeOff() { return A.decodeOff; },
     calibrate, onHidden(fn) { onHide = fn; }, keepAwake,
