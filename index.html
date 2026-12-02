@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>99% segur · U.P — el joc</title>
+<meta name="description" content="Trenca els 99 NO i deixa créixer el cor, al ritme de «99% segur» de U.P.">
+<meta name="theme-color" content="#0b0b09">
+<meta property="og:type" content="website">
+<meta property="og:title" content="99% segur · el joc">
+<meta property="og:description" content="Trenca els 99 NO i deixa créixer el cor, al ritme de la cançó de U.P.">
+<meta property="og:image" content="https://fobdbat.github.io/99-segur/og.jpg">
+<meta property="og:url" content="https://fobdbat.github.io/99-segur/">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icona-192.png">
+<link rel="apple-touch-icon" href="icona-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+@font-face{font-family:'VT323';font-style:normal;font-weight:400;font-display:block;src:url(fonts/vt323-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'VT323';font-style:normal;font-weight:400;font-display:block;src:url(fonts/vt323-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+:root{--bg:#0b0b09;--ink:#e9e3d3;--dim:#8f8a7e;--red:#c8231a;--red2:#ff4a3a;--line:#3a3833;
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:'VT323',ui-monospace,monospace;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#stage{position:fixed;inset:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+button{font-family:inherit;font-size:26px;letter-spacing:.04em;color:var(--bg);background:var(--ink);border:0;border-radius:4px;
+  padding:10px 22px;cursor:pointer;line-height:1}
+button.sec{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+button.red{background:var(--red);color:var(--ink)}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible{outline:2px solid var(--red2);outline-offset:3px}
+#btnPause{position:absolute;top:calc(var(--sat) + 10px);right:12px;width:44px;height:44px;padding:0;font-size:24px;background:transparent;color:var(--ink);
+  box-shadow:inset 0 0 0 2px var(--line);z-index:5}
+#lyric{position:absolute;left:0;right:0;text-align:center;font-size:24px;line-height:1.05;padding:0 16px;pointer-events:none;z-index:4;
+  color:var(--ink);text-shadow:0 0 6px #000,0 0 2px #000;transition:opacity .25s}
+#lyric b{color:var(--red2);font-weight:400}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(var(--sat) + 18px) 20px calc(var(--sab) + 18px);
+  background:rgba(11,11,9,.94);z-index:10;text-align:center;overflow:auto;touch-action:auto}
+.ov[hidden]{display:none}
+.ov h1{font-size:44px;margin:0;font-weight:400;letter-spacing:.03em}
+.ov h1 .r{color:var(--red)}
+.ov p{font-size:23px;margin:0;max-width:30em;line-height:1.1;color:var(--ink)}
+.ov .dim{color:var(--dim)}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
+#cover{width:min(78vw,46vh,420px);aspect-ratio:1;background:#000 url(art/portada.jpg) center/cover;border-radius:2px;box-shadow:0 0 0 1px #222}
+label.tg{font-size:22px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--ink)}
+label.tg input{width:20px;height:20px;accent-color:var(--red)}
+.big{font-size:64px;line-height:.9}
+.big .r{color:var(--red)}
+#how ul{list-style:none;padding:0;margin:0;font-size:23px;line-height:1.15;text-align:left;max-width:26em}
+#how li{margin:0 0 10px;padding-left:22px;position:relative}
+#how li:before{content:'';position:absolute;left:2px;top:7px;width:10px;height:10px;background:var(--red)}
+#calPad{width:min(80vw,340px);height:180px;border-radius:6px;box-shadow:inset 0 0 0 2px var(--ink);display:flex;align-items:center;justify-content:center;font-size:30px;touch-action:none}
+#calPad.on{background:var(--red)}
+#calDots{font-size:26px;letter-spacing:4px}
+#syncBox{width:min(92vw,520px);height:40vh;font-family:inherit;font-size:20px;background:#000;color:var(--ink);border:1px solid var(--line)}
+.foot{font-size:19px;color:var(--dim)}
+.foot a{color:var(--dim)}
+#adj{font-size:22px}
+#adj button{font-size:22px;padding:6px 12px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="lyric"></div>
+  <button id="btnPause" aria-label="Pausa" hidden>II</button>
+
+  <div class="ov" id="title">
+    <div id="cover" role="img" aria-label="Portada de 99% segur"></div>
+    <p class="dim">Trenca els NO. Deixa créixer el cor.</p>
+    <button id="btnPlay" class="red" disabled>Carregant…</button>
+    <div class="row">
+      <button id="btnHow" class="sec">Com es juga</button>
+      <button id="btnCal" class="sec">Calibra el ritme</button>
+    </div>
+    <div class="row">
+      <label class="tg"><input type="checkbox" id="optAuto"> Mode passeig</label>
+      <label class="tg"><input type="checkbox" id="optFx" checked> Efectes</label>
+      <label class="tg"><input type="checkbox" id="optLyr" checked> Lletra</label>
+    </div>
+    <p class="foot">U.P · «99% segur» · joc d'<a href="https://www.europemultimediaservice.com" target="_blank" rel="noopener">EMS</a></p>
+  </div>
+
+  <div class="ov" id="how" hidden>
+    <h1>Com es juga</h1>
+    <ul>
+      <li>Toca sota una columna i el noi hi dispara. Dispara <b>al ritme</b>: un tret cada dos temps, com el batec del cor. El tret fora de temps no fa res.</li>
+      <li>Cada NO trencat treu un 1 %. Comences 99 % segur.</li>
+      <li>Un tret <b>perfecte</b> fa el triple de mal i travessa el cor sense fer-li mal. Un tret imperfecte al cor el fa petit i hi torna un NO.</li>
+      <li>Quan el cor té lloc, creix. Als «potser» s'accelera i batega fort.</li>
+      <li>Agafa els records que cauen del cor: el fan créixer i trenquen els NO del voltant.</li>
+      <li>Esquiva el que cau. Si els NO arriben a la línia de baix, tornes a començar el tros.</li>
+      <li>Ordinador: fletxes per moure't sense disparar, espai per disparar, P per fer pausa.</li>
+    </ul>
+    <button id="btnHowOk">Entesos</button>
+  </div>
+
+  <div class="ov" id="calib" hidden>
+    <h1>Calibra el ritme</h1>
+    <p>Posa't els auriculars o l'altaveu amb què jugaràs. Toca el requadre a cada clic que sentis (16).</p>
+    <div id="calPad">toca aquí</div>
+    <div id="calDots"></div>
+    <p id="calMsg" class="dim">&nbsp;</p>
+    <div class="row"><button id="btnCalGo" class="red">Comença</button><button id="btnCalOk" class="sec">Tanca</button></div>
+  </div>
+
+  <div class="ov" id="pause" hidden>
+    <h1>Pausa</h1>
+    <div class="row"><button id="btnResume" class="red">Continua</button><button id="btnRestart" class="sec">Des del principi</button></div>
+    <div class="row">
+      <label class="tg"><input type="checkbox" id="optFx2" checked> Efectes</label>
+      <label class="tg"><input type="checkbox" id="optLyr2" checked> Lletra</label>
+    </div>
+    <div class="row" id="adj">Ajust del ritme: <button id="adjM" class="sec">−10</button><span id="adjV">0 ms</span><button id="adjP" class="sec">+10</button></div>
+    <p class="dim">Si els trets et semblen avançats o endarrerits, calibra el ritme des de la pantalla d'inici.</p>
+  </div>
+
+  <div class="ov" id="fail" hidden>
+    <h1>Els <span style="color:var(--red)">NO</span> t'han atrapat</h1>
+    <p id="failMsg" class="dim"></p>
+    <button id="btnRetry" class="red">Torna-hi</button>
+  </div>
+
+  <div class="ov" id="end" hidden>
+    <p class="dim">Estic</p>
+    <div class="big"><span class="r" id="endPct">0%</span> segur</div>
+    <p id="endLine"></p>
+    <p id="endStats" class="dim"></p>
+    <div class="row"><button id="btnShare" class="red">Comparteix</button><button id="btnAgain" class="sec">Torna a jugar</button></div>
+    <div class="row" id="endLinks"></div>
+    <p class="foot">U.P · «99% segur»</p>
+  </div>
+</div>
+<script src="nucli.js"></script>
+<script src="nivell.js"></script>
+<script src="joc.js"></script>
+</body>
+</html>
